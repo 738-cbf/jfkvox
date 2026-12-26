@@ -1,8 +1,7 @@
 # JFK Vox
 
-A GitHub Pages demo of the C++ speech engine from `738-cbf/mapedges-2` at
-`529d3bb7b195284342c1fa65b59c819336ec169e`. The browser runs the engine as
-WebAssembly in a worker and plays its PCM output through Web Audio.
+JFK Vox runs a C++ speech synthesis engine as WebAssembly in the browser and
+plays its PCM output through Web Audio.
 `docs/vox_corpus.bin` is the original packed audio and phonetic data.
 
 To rebuild the web engine, activate Emscripten 4.0.23 and run
