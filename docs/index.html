@@ -12,7 +12,7 @@
     <div>
       <h1>JFK Vox</h1>
       <form>
-        <textarea aria-label="Text to speak" rows="5" cols="30" maxlength="512" required></textarea>
+        <textarea aria-label="Text to speak" rows="5" cols="30" maxlength="512" required>Hello darkness my old friend. I've come to talk with you again.</textarea>
         <div><button type="submit">Speak</button></div>
       </form>
       <a href="https://github.com/738-cbf/jfkvox">repo</a>
@@ -21,21 +21,19 @@
     <section aria-labelledby="trace-title">
       <h2 id="trace-title">Synthesis trace</h2>
       <p id="trace-status" role="status">Ready</p>
-      <div class="trace-scroll" hidden>
+      <div class="trace-scroll" role="region" aria-label="Trace table" tabindex="0" hidden>
         <table>
-          <caption>Each letter shows its word’s activity. Track numbers refer to audio in <code>vox_corpus.bin</code>.</caption>
           <thead>
-            <tr>
-              <th scope="col">Letter</th>
-              <th scope="col">Tokenizer</th>
-              <th scope="col">Lexicon</th>
-              <th scope="col">Rules</th>
-              <th scope="col">Phone index</th>
-              <th scope="col">Word spans</th>
-              <th scope="col">PCM tracks</th>
-            </tr>
+            <tr><th scope="col">Letter</th></tr>
           </thead>
-          <tbody id="trace-rows"></tbody>
+          <tbody>
+            <tr><th scope="row">Tokenizer</th></tr>
+            <tr><th scope="row">Lexicon</th></tr>
+            <tr><th scope="row">Rules</th></tr>
+            <tr><th scope="row">Phone index</th></tr>
+            <tr><th scope="row">Word spans</th></tr>
+            <tr><th scope="row">PCM tracks</th></tr>
+          </tbody>
         </table>
       </div>
     </section>

@@ -1,9 +1,11 @@
 const status = document.querySelector("#trace-status");
-const body = document.querySelector("#trace-rows");
 const scroll = document.querySelector(".trace-scroll");
+const table = scroll.querySelector("table");
+const headings = table.tHead.rows[0];
+const stageRows = Array.from(table.tBodies[0].rows);
 const encoder = new TextEncoder();
 
-// Matches VoxEngine::TraceStage and the columns in index.html.
+// Matches VoxEngine::TraceStage and the rows in index.html.
 const stages = [
     "Tokenizing text…",
     "Looking up pronunciations…",
@@ -13,7 +15,7 @@ const stages = [
     "Reading PCM tracks…",
 ];
 const pcmStage = stages.length - 1;
-let rowsByByte = [];
+let columnsByByte = [];
 
 export function setTraceStatus(message) {
     if (status.textContent !== message) status.textContent = message;
@@ -21,38 +23,37 @@ export function setTraceStatus(message) {
 
 export function resetTrace(text) {
     setTraceStatus("Preparing synthesis…");
-    const rows = document.createDocumentFragment();
-    rowsByByte = [];
+    for (const row of [headings, ...stageRows]) {
+        row.replaceChildren(row.cells[0]);
+    }
+    columnsByByte = [];
     let offset = 0;
     for (const character of text) {
         if (/[\p{L}\p{N}]/u.test(character)) {
-            const row = document.createElement("tr");
             const letter = document.createElement("th");
-            letter.scope = "row";
+            letter.scope = "col";
             letter.textContent = character;
-            row.append(letter);
+            headings.append(letter);
 
-            const cells = stages.map(() => row.insertCell());
-            rowsByByte[offset] = { cells, tracks: new Set() };
-            rows.append(row);
+            const cells = stageRows.map((row) => row.insertCell());
+            columnsByByte[offset] = { cells, tracks: new Set() };
         }
         offset += encoder.encode(character).length;
     }
-    body.replaceChildren(rows);
-    scroll.hidden = body.rows.length === 0;
-    scroll.scrollTop = 0;
+    scroll.hidden = headings.cells.length === 1;
+    scroll.scrollLeft = 0;
 }
 
 export function markTrace({ stage, start, end, detail }) {
     setTraceStatus(stages[stage]);
     for (let offset = start; offset < end; offset++) {
-        const row = rowsByByte[offset];
-        if (!row) continue;
-        const cell = row.cells[stage];
+        const column = columnsByByte[offset];
+        if (!column) continue;
+        const cell = column.cells[stage];
         cell.classList.add("accessed");
         if (stage === pcmStage) {
-            row.tracks.add(detail + 1);
-            cell.textContent = [...row.tracks].join(", ");
+            column.tracks.add(detail + 1);
+            cell.textContent = [...column.tracks].join(", ");
         } else {
             cell.textContent = "✓";
         }

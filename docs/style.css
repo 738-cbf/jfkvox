@@ -19,17 +19,12 @@ section {
 }
 
 .trace-scroll {
-  max-height: 24rem;
-  overflow: auto;
+  overflow-x: auto;
 }
 
 table {
   border-collapse: collapse;
-}
-
-caption {
-  padding-bottom: 0.5rem;
-  text-align: left;
+  white-space: nowrap;
 }
 
 th, td {
@@ -38,9 +33,9 @@ th, td {
   text-align: center;
 }
 
-thead {
+tr > :first-child {
   position: sticky;
-  top: 0;
+  left: 0;
   background: black;
 }
 
