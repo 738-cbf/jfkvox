@@ -1,0 +1,58 @@
+body {
+  background: black;
+  color: white;
+  color-scheme: dark;
+}
+
+a { color: aqua; }
+
+main {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 2rem;
+}
+
+section {
+  flex: 1 1 28rem;
+  min-width: 0;
+}
+
+.trace-scroll {
+  max-height: 24rem;
+  overflow: auto;
+}
+
+table {
+  border-collapse: collapse;
+}
+
+caption {
+  padding-bottom: 0.5rem;
+  text-align: left;
+}
+
+th, td {
+  padding: 0.25rem 0.4rem;
+  border: 1px solid #555;
+  text-align: center;
+}
+
+thead {
+  position: sticky;
+  top: 0;
+  background: black;
+}
+
+.accessed {
+  background: #064747;
+  animation: activity 0.45s ease-out;
+}
+
+@keyframes activity {
+  from { background: #286e6e; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .accessed { animation: none; }
+}

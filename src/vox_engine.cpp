@@ -534,17 +534,19 @@ std::vector<VoxEngine::Token> VoxEngine::tokenize(const std::string& text) const
     std::vector<Token> tokens;
     std::string cur_alpha;
     std::string cur_digits;
+    size_t start = 0;
+    size_t end = 0;
 
     auto flushCur = [&]() {
         if (!cur_alpha.empty()) {
-            tokens.push_back(Token{cur_alpha, 0.0f});
+            tokens.push_back(Token{cur_alpha, 0.0f, start, end});
             cur_alpha.clear();
         }
         if (!cur_digits.empty()) {
             std::vector<std::string> num_words;
             expandNumberToken(cur_digits, num_words);
             for (const auto& nw : num_words) {
-                tokens.push_back(Token{nw, 0.0f});
+                tokens.push_back(Token{nw, 0.0f, start, end});
             }
             cur_digits.clear();
         }
@@ -555,9 +557,13 @@ std::vector<VoxEngine::Token> VoxEngine::tokenize(const std::string& text) const
         const unsigned char uc = static_cast<unsigned char>(text[i]);
         if (isAlphaAscii(uc)) {
             if (!cur_digits.empty()) flushCur();
+            if (cur_alpha.empty()) start = i;
+            end = i + 1;
             cur_alpha.push_back(static_cast<char>(std::toupper(uc)));
         } else if (isDigitAscii(uc)) {
             if (!cur_alpha.empty()) flushCur();
+            if (cur_digits.empty()) start = i;
+            end = i + 1;
             cur_digits.push_back(static_cast<char>(uc));
         } else if (uc == '\'' || uc == '`') {
             // Strip interior apostrophes (e.g., DON'T -> DONT)
@@ -728,10 +734,14 @@ void VoxEngine::g2pFallback(const std::string& w, std::vector<uint8_t>& out_phon
     }
 }
 
-void VoxEngine::appendWordPhones(const std::string& word, std::vector<uint8_t>& out_phones) const {
+void VoxEngine::appendWordPhones(
+    const Token& token, std::vector<uint8_t>& out_phones, Trace trace
+) const {
+    const std::string& word = token.word;
     if (word.empty()) return;
 
     // 1. Direct lexicon lookup
+    if (trace) trace(TraceStage::Lexicon, token.start, token.end, 0);
     const int32_t li = findLexEntry(word);
     if (li >= 0) {
         const LexEntry& le = lex_entries_[li];
@@ -743,6 +753,7 @@ void VoxEngine::appendWordPhones(const std::string& word, std::vector<uint8_t>& 
     }
 
     // 2. Morphology-aware suffix stripping with lexicon stem check
+    if (trace) trace(TraceStage::Rules, token.start, token.end, 0);
     auto appendLexOrG2p = [this, &out_phones](const std::string& stem) {
         const int32_t sli = findLexEntry(stem);
         if (sli >= 0) {
@@ -1111,7 +1122,8 @@ float VoxEngine::computeJoinCost(uint32_t prev_end_id, uint32_t cur_start_id) co
 bool VoxEngine::viterbiSelect(
     const std::vector<Token>& tokens,
     bool use_verbatim,
-    std::vector<SelectedUnit>& out_units
+    std::vector<SelectedUnit>& out_units,
+    Trace trace
 ) const {
     out_units.clear();
     if (tokens.empty()) return true;
@@ -1131,7 +1143,7 @@ bool VoxEngine::viterbiSelect(
     target_phones.reserve(kMaxTargetPhones);
     for (size_t wi = 0; wi < tokens.size(); ++wi) {
         std::vector<uint8_t> wphones;
-        appendWordPhones(tokens[wi].word, wphones);
+        appendWordPhones(tokens[wi], wphones, trace);
         if (wphones.empty()) continue;
 
         if (target_phones.size() >= static_cast<size_t>(kMaxTargetPhones)) break;
@@ -1199,6 +1211,10 @@ bool VoxEngine::viterbiSelect(
 
     // 1. Sub-word contiguous 1..4 phone candidates
     for (int t0 = 0; t0 < N; ++t0) {
+        if (trace && (t0 == 0 || target_word_idxs[t0] != target_word_idxs[t0 - 1])) {
+            const Token& token = tokens[target_word_idxs[t0]];
+            trace(TraceStage::PhoneIndex, token.start, token.end, 0);
+        }
         const int max_l = std::min(kMaxUnitLen, N - t0);
         for (int len = 1; len <= max_l; ++len) {
             // Do not let a sub-word unit bridge across a punctuation pause
@@ -1250,6 +1266,10 @@ bool VoxEngine::viterbiSelect(
             if (tw.word_entry_idx < 0) continue;
             const WordEntry& we = word_entries_[tw.word_entry_idx];
             if (we.span_count == 0) continue;
+            if (trace) {
+                const Token& token = tokens[target_word_idxs[tw.t0]];
+                trace(TraceStage::WordSpans, token.start, token.end, 0);
+            }
 
             std::vector<Candidate> scored;
             scored.reserve(we.span_count);
@@ -1389,7 +1409,9 @@ bool VoxEngine::viterbiSelect(
             c.s0,
             c.s1,
             pause_after[static_cast<size_t>(t_last)],
-            c.is_verbatim
+            c.is_verbatim,
+            static_cast<size_t>(target_word_idxs[c.t0]),
+            static_cast<size_t>(target_word_idxs[t_last])
         });
         cur = nd.prev_nid;
     }
@@ -1397,7 +1419,11 @@ bool VoxEngine::viterbiSelect(
     return true;
 }
 
-std::vector<float> VoxEngine::renderWaveform(const std::vector<SelectedUnit>& units) const {
+std::vector<float> VoxEngine::renderWaveform(
+    const std::vector<SelectedUnit>& units,
+    const std::vector<Token>& tokens,
+    Trace trace
+) const {
     const int sr = static_cast<int>(header_.sample_rate);
     const int handle_s = std::max(1, static_cast<int>(std::lround(0.010 * sr)));
     const int lead_s = std::max(1, static_cast<int>(std::lround(0.004 * sr)));
@@ -1434,6 +1460,12 @@ std::vector<float> VoxEngine::renderWaveform(const std::vector<SelectedUnit>& un
         const int len = s1 - s0;
         std::vector<float> seg(static_cast<size_t>(std::max(1, len)), 0.0f);
         if (len > 0) {
+            if (trace) {
+                for (size_t ti = u.first_token; ti <= u.last_token; ++ti) {
+                    const Token& token = tokens[ti];
+                    trace(TraceStage::Pcm, token.start, token.end, u.track_id);
+                }
+            }
             double sum = 0.0;
             for (int i = 0; i < len; ++i) {
                 const float v = static_cast<float>(tr[s0 + i]) / 32768.0f;
@@ -1697,7 +1729,8 @@ bool VoxEngine::synthesizeSamples(
     const std::string& text,
     bool use_verbatim,
     std::vector<float>& samples,
-    std::string& err_out
+    std::string& err_out,
+    Trace trace
 ) const {
     samples.clear();
     if (!loaded_) {
@@ -1706,13 +1739,16 @@ bool VoxEngine::synthesizeSamples(
     }
 
     const std::vector<Token> tokens = tokenize(text);
+    if (trace) {
+        for (const Token& token : tokens) trace(TraceStage::Tokenizer, token.start, token.end, 0);
+    }
     std::vector<SelectedUnit> units;
-    if (!viterbiSelect(tokens, use_verbatim, units)) {
+    if (!viterbiSelect(tokens, use_verbatim, units, trace)) {
         err_out = "viterbi failed";
         return false;
     }
 
-    samples = renderWaveform(units);
+    samples = renderWaveform(units, tokens, trace);
     return true;
 }
 

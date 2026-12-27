@@ -11,6 +11,10 @@ namespace vox {
 
 class VoxEngine {
 public:
+    enum class TraceStage { Tokenizer, Lexicon, Rules, PhoneIndex, WordSpans, Pcm };
+    // The range is measured in UTF-8 bytes. PCM events carry a zero-based track ID.
+    using Trace = void (*)(TraceStage stage, size_t start, size_t end, int detail);
+
     VoxEngine() = default;
     ~VoxEngine() = default;
 
@@ -26,7 +30,8 @@ public:
         const std::string& text,
         bool use_verbatim,
         std::vector<float>& samples,
-        std::string& err_out
+        std::string& err_out,
+        Trace trace = nullptr
     ) const;
 
     // Clears all loaded corpus memory.
@@ -56,6 +61,8 @@ private:
     struct Token {
         std::string word;      // uppercase letters only
         float pause_after_ms;  // 0, 110, or 180
+        size_t start;
+        size_t end;
     };
 
     struct PhoneMeta {
@@ -71,6 +78,8 @@ private:
         uint32_t s1;           // sample end in track
         float pause_after_ms;  // punctuation pause after this unit (0 if none)
         bool is_verbatim;
+        size_t first_token;
+        size_t last_token;
     };
 
     struct Candidate {
@@ -108,7 +117,7 @@ private:
     ) const;
 
     std::vector<Token> tokenize(const std::string& text) const;
-    void appendWordPhones(const std::string& word, std::vector<uint8_t>& out_phones) const;
+    void appendWordPhones(const Token& token, std::vector<uint8_t>& out_phones, Trace trace) const;
     void g2pFallback(const std::string& word, std::vector<uint8_t>& out_phones) const;
 
     int32_t findWordEntry(const std::string& word) const;
@@ -139,10 +148,15 @@ private:
     bool viterbiSelect(
         const std::vector<Token>& tokens,
         bool use_verbatim,
-        std::vector<SelectedUnit>& out_units
+        std::vector<SelectedUnit>& out_units,
+        Trace trace
     ) const;
 
-    std::vector<float> renderWaveform(const std::vector<SelectedUnit>& units) const;
+    std::vector<float> renderWaveform(
+        const std::vector<SelectedUnit>& units,
+        const std::vector<Token>& tokens,
+        Trace trace
+    ) const;
 
     bool writeWavAtomic(
         const std::string& out_wav_path,

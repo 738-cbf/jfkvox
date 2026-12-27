@@ -1,3 +1,5 @@
+import { markTrace, resetTrace, setTraceStatus } from "./trace.js";
+
 const form = document.querySelector("form");
 const input = form.querySelector("textarea");
 const button = form.querySelector("button");
@@ -11,10 +13,19 @@ function renderSpeech(text) {
     worker ??= new Worker(new URL("./vox-worker.js", import.meta.url), { type: "module" });
     return new Promise((resolve, reject) => {
         worker.onmessage = ({ data }) => {
-            if (data.error) {
-                reject(new Error(data.error));
-            } else {
-                resolve(data);
+            switch (data.type) {
+                case "trace":
+                    markTrace(data);
+                    break;
+                case "status":
+                    setTraceStatus(data.status);
+                    break;
+                case "audio":
+                    resolve(data);
+                    break;
+                case "error":
+                    reject(new Error(data.error));
+                    break;
             }
         };
         worker.onerror = () => {
@@ -26,6 +37,12 @@ function renderSpeech(text) {
     });
 }
 
+input.addEventListener("keydown", (event) => {
+    if (event.key !== "Enter" || event.shiftKey || event.isComposing) return;
+    event.preventDefault();
+    if (!event.repeat && !button.disabled) form.requestSubmit();
+});
+
 form.addEventListener("submit", async (event) => {
     event.preventDefault();
     const text = input.value.trim();
@@ -33,10 +50,12 @@ form.addEventListener("submit", async (event) => {
 
     alert.hidden = true;
     button.disabled = true;
+    resetTrace(text);
     try {
+        playing?.stop();
+        playing = undefined;
         context ??= new AudioContext();
         await context.resume();
-        playing?.stop();
 
         const { samples, sampleRate } = await renderSpeech(text);
         const buffer = context.createBuffer(1, samples.length, sampleRate);
@@ -47,11 +66,16 @@ form.addEventListener("submit", async (event) => {
         source.connect(context.destination);
         source.onended = () => {
             source.disconnect();
-            if (playing === source) playing = undefined;
+            if (playing === source) {
+                playing = undefined;
+                setTraceStatus("Done");
+            }
         };
         source.start();
         playing = source;
+        setTraceStatus("Playing");
     } catch (error) {
+        setTraceStatus("Synthesis failed");
         alert.textContent = error.message;
         alert.hidden = false;
     } finally {
